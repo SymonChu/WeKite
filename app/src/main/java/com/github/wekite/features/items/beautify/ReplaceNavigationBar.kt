@@ -36,6 +36,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -195,8 +196,14 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
             val forceHideBottomTab = {
                 val bottomTab = findBottomTabView()
                 if (bottomTab != null) {
+                    WeLogger.i(
+                        TAG,
+                        "forceHideBottomTab: ${bottomTab.javaClass.name} children=${(bottomTab as? ViewGroup)?.childCount}"
+                    )
                     bottomTab.removeAllViews()
                     bottomTab.visibility = View.GONE
+                } else {
+                    WeLogger.i(TAG, "forceHideBottomTab: bottom tab view NOT found")
                 }
             }
 
@@ -323,6 +330,17 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
                         val finderUnreadCount by finderUnreadCountState
                         val showFinderDot by showFinderDotState
                         val contactUnreadCount by contactUnreadCountState
+
+                        // 诊断: 红点/角标状态到达 UI 层时的实际值。数据 hook 与 Compose 渲染
+                        // 分居两处, 少了这条日志就分不清「数据没到」还是「到了没画」。
+                        LaunchedEffect(showFinderDot, finderUnreadCount, showFinderBadge) {
+                            WeLogger.i(
+                                TAG,
+                                "finder badge state:" +
+                                    " dot=$showFinderDot finderUnread=$finderUnreadCount" +
+                                    " showBadge=$showFinderBadge useFloating=$useFloating useBackdrop=$useBackdrop"
+                            )
+                        }
 
                         val isDark = isSystemInDarkTheme()
                         val backgroundColor = if (isDark) Color(0xFF191919) else Color(0xFFF7F7F7)
@@ -683,28 +701,48 @@ object ReplaceNavigationBar : ClickableFeature(), IResolveDex {
 
         methodUpdateTabUnread.hookBefore {
             val count = args[0] as Int
+            if (count != unreadCountState.intValue) {
+                WeLogger.i(TAG, "updateMainTabUnread($count)")
+            }
             unreadCountState.intValue = count
             result = null
         }
 
         methodUpdateFriendTabUnread.hookBefore {
             val count = args[0] as Int
+            if (count != finderUnreadCountState.intValue) {
+                WeLogger.i(TAG, "updateFriendTabUnread($count)")
+            }
             finderUnreadCountState.intValue = count
             result = null
         }
 
         methodShowFriendPoint.hookBefore {
             val show = args[0] as Boolean
+            if (show != showFinderDotState.value) {
+                WeLogger.i(TAG, "showFriendPoint($show)")
+            }
             showFinderDotState.value = show
             result = null
         }
 
         methodUpdateContactTabUnread.hookBefore {
             val count = args[0] as Int
+            if (count != contactUnreadCountState.intValue) {
+                WeLogger.i(TAG, "updateContactTabUnread($count)")
+            }
             contactUnreadCountState.intValue = count
             result = null
         }
 
+        WeLogger.i(
+            TAG,
+            "nav unread hooks installed:" +
+                " updateTab=${methodUpdateTabUnread.getDescriptorString()}" +
+                " friendTab=${methodUpdateFriendTabUnread.getDescriptorString()}" +
+                " showFriendPoint=${methodShowFriendPoint.getDescriptorString()}" +
+                " contactTab=${methodUpdateContactTabUnread.getDescriptorString()}"
+        )
     }
     /**
      * 悬浮底栏跟随主页下拉小程序面板隐藏。
